@@ -30,20 +30,21 @@ G-Portugol source files use `.gpt` and remain separate from Portugol 2.0 (`.por`
 
 These are the original language and implementation references for compatibility work. This repository provides an independent Rust implementation.
 
-## Original language references
-
-- [G-Portugol project site and online manual](https://gportugol.github.io/)
-- [Upstream GPT compiler and interpreter](https://github.com/gportugol/gpt)
-
-These are the original language and implementation references for compatibility work. This repository provides an independent Rust implementation.
-
-## Language coverage
+## Supported language features
 
 The implementation follows the G-Portugol 1.4.0 manual and grammar for declarations, primitive types, expressions and conversions, integer division, `imprima`, typed `leia()`, conditionals, loops, vectors, matrices, and functions. It provides lexer, parser, type checking, runtime diagnostics with source locations, execution limits, cancellation, host-controlled input/output, and debugger events. The language defines `imprima` and `leia()` as intrinsic functions; Potoo also embeds an independent Rust implementation of the default `base.gpt` math library (`absoluto`, `arredonda`, `potencia`, and `raiz_quadrada`).
 
 G-Portugol keywords may contain accents, while identifiers are ASCII. Vector and matrix indexes start at zero; arrays are initialized with zero or a null value. Arrays passed to functions are copied by value. Nested functions and reference parameters are not supported by the language.
 
 Integer storage and integer operations follow GPT 1.4.0's signed 32-bit behavior. Overflow wraps; `-2147483648 / -1` returns `-2147483648`, and its remainder is zero. Mixed expressions still promote operands to real before arithmetic when a real operand is present.
+
+## Compatibility scope and limits
+
+The documented 1.4.0 language is the compatibility target. The upstream `gpt` executable was not available for a differential run, so compatibility has been checked with the crate's local lexer, parser, type, runtime, I/O, limits, and debugger tests rather than compared against the reference executable.
+
+The crate API supports GPT's multi-file source composition when the host supplies the main file and its function-only source files. The IDE currently sends the active `.gpt` document as a single source; it does not yet provide project-level module selection or source-aware navigation for external functions.
+
+The v0.1.1 release provides native prebuilt packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64.
 
 ## Source example
 
@@ -63,45 +64,14 @@ fim
 
 This example is covered by the interpreter's tests in `tests/`.
 
-## Rust API
-
-The crate has no third-party dependencies. Add the pinned Git dependency below to your Rust application's `Cargo.toml`.
-
-```toml
-[dependencies]
-potoo-gportugol-interpreter = { git = "https://github.com/diegopn/potoo-gportugol-interpreter.git", rev = "795e262f4ac160b720266e149d8fc3e2cd916a1c" }
-```
-
-The main APIs are:
-
-- `lex(source)` returns tokens with source spans.
-- `parse(source)` and `parse_with_options(source, options)` build the public AST.
-- `check(&program)` performs static type checking.
-- `execute(source, io)` parses, checks, and runs a program, returning `Some(code)` when the main block executes `retorne <inteiro>` and `None` when it ends normally.
-- `execute_with_options(source, io, options)` returns the same optional main-block status with caller-configured limits.
-- `execute_with_sources(main, modules, io)` composes a main file with function-only source files and returns its optional status.
-- `execute_with_sources_and_options(main, modules, io, options)` does the same with caller-configured limits.
-
-The host implements `RuntimeIo` to receive output, provide typed input, signal cancellation, and handle debugger events. This keeps terminal, desktop, or other host I/O outside the interpreter and lets the IDE run it on its existing execution worker.
-
-Default resource limits are 1,000,000 execution steps, 1 MiB of output, 1 MiB per string, 100,000 array elements, 32 nested function calls, 128 parser nesting levels, and a 30-second input deadline. The IDE host enforces the input deadline. Other `RuntimeIo` hosts must override `read_line_with_timeout` to enforce it; the default implementation preserves the host's existing blocking `read_line` behavior. Hosts can override the values through `ExecutionOptions`.
-
-## Compatibility and platform status
-
-The documented 1.4.0 language is the compatibility target. The upstream `gpt` executable was not available for a differential run, so compatibility has been checked with the crate's local lexer, parser, type, runtime, I/O, limits, and debugger tests rather than compared against the reference executable.
-
-The crate API supports GPT's multi-file source composition when the host supplies the main file and its function-only source files. The IDE currently sends the active `.gpt` document as a single source; it does not yet provide project-level module selection or source-aware navigation for external functions.
-
-The v0.1.1 release provides native prebuilt packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64.
-
 ## Development
 
-Run these commands from the repository root:
+Use Rust 1.93 or later for local development. Run these commands from the repository root:
 
 ```sh
 cargo fmt --all -- --check
-cargo check
-cargo test
+cargo check --locked
+cargo test --locked --all-targets
 ```
 
 ## License
@@ -215,12 +185,26 @@ cargo install --git https://github.com/diegopn/potoo-gportugol-interpreter.git -
 
 ## Use as a Rust library
 
+The crate has no third-party dependencies. Add the pinned Git dependency below to your Rust application's `Cargo.toml`.
+
 ```toml
 [dependencies]
 potoo-gportugol-interpreter = { git = "https://github.com/diegopn/potoo-gportugol-interpreter.git", rev = "795e262f4ac160b720266e149d8fc3e2cd916a1c" }
 ```
 
-The library API lets Rust applications provide their own `RuntimeIo` implementation.
+The main APIs are:
+
+- `lex(source)` returns tokens with source spans.
+- `parse(source)` and `parse_with_options(source, options)` build the public AST.
+- `check(&program)` performs static type checking.
+- `execute(source, io)` parses, checks, and runs a program, returning `Some(code)` when the main block executes `retorne <inteiro>` and `None` when it ends normally.
+- `execute_with_options(source, io, options)` returns the same optional main-block status with caller-configured limits.
+- `execute_with_sources(main, modules, io)` composes a main file with function-only source files and returns its optional status.
+- `execute_with_sources_and_options(main, modules, io, options)` does the same with caller-configured limits.
+
+The host implements `RuntimeIo` to receive output, provide typed input, signal cancellation, and handle debugger events. This keeps terminal, desktop, or other host I/O outside the interpreter and lets the IDE run it on its existing execution worker.
+
+Default resource limits are 1,000,000 execution steps, 1 MiB of output, 1 MiB per string, 100,000 array elements, 32 nested function calls, 128 parser nesting levels, and a 30-second input deadline. The IDE host enforces the input deadline. Other `RuntimeIo` hosts must override `read_line_with_timeout` to enforce it; the default implementation preserves the host's existing blocking `read_line` behavior. Hosts can override the values through `ExecutionOptions`.
 
 ## DOI and citation
 
