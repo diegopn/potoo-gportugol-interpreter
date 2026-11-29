@@ -44,7 +44,7 @@ The documented 1.4.0 language is the compatibility target. The upstream `gpt` ex
 
 The crate API supports GPT's multi-file source composition when the host supplies the main file and its function-only source files. The IDE currently sends the active `.gpt` document as a single source; it does not yet provide project-level module selection or source-aware navigation for external functions.
 
-The v0.1.1 release provides native prebuilt packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64.
+The v0.2.0 release provides native prebuilt packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64.
 
 ## Source example
 
@@ -110,7 +110,7 @@ The program prints `Olá, G-Portugol!`. The terminal runner provides standard in
 
 ## Install a prebuilt runner
 
-The v0.1.1 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download your platform's archive and `SHA256SUMS` from the [latest release](https://github.com/diegopn/potoo-gportugol-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains `potoo-gportugol` (or `potoo-gportugol.exe` on Windows) and the repository license. Replace `example.gpt` with your source file; the release package does not include a sample file.
+The v0.2.0 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download your platform's archive and `SHA256SUMS` from the [latest release](https://github.com/diegopn/potoo-gportugol-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains `potoo-gportugol` (or `potoo-gportugol.exe` on Windows) and the repository license. Replace `example.gpt` with your source file; the release package does not include a sample file.
 
 The terminal runner executes one source file with standard input/output. It does not provide an interactive debugger or module selection for external source files.
 
@@ -118,7 +118,7 @@ The terminal runner executes one source file with standard input/output. It does
 
 ```sh
 set -euo pipefail
-asset="potoo-gportugol-interpreter-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+asset="potoo-gportugol-interpreter-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
 grep -F "  $asset" SHA256SUMS | sha256sum --check -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -132,7 +132,7 @@ To keep the command available in new Linux sessions, add the `export PATH="$HOME
 ### Windows x86_64 (MSVC, PowerShell)
 
 ```powershell
-$archive = "potoo-gportugol-interpreter-v0.1.1-x86_64-pc-windows-msvc.zip"
+$archive = "potoo-gportugol-interpreter-v0.2.0-x86_64-pc-windows-msvc.zip"
 $line = Get-Content .\SHA256SUMS | Where-Object { $_.EndsWith("  $archive") } | Select-Object -First 1
 if (-not $line) { throw "No SHA256SUMS entry found for $archive" }
 $expected = ($line -split '\s+')[0]
@@ -141,17 +141,17 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch for $archive" }
 $installDir = Join-Path $env:USERPROFILE ".local\bin"
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Expand-Archive -LiteralPath $archive -DestinationPath $installDir
-$exe = Join-Path $installDir "potoo-gportugol-interpreter-v0.1.1-x86_64-pc-windows-msvc\potoo-gportugol.exe"
+$exe = Join-Path $installDir "potoo-gportugol-interpreter-v0.2.0-x86_64-pc-windows-msvc\potoo-gportugol.exe"
 & $exe .\example.gpt
 ```
 
-To run `potoo-gportugol.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-gportugol-interpreter-v0.1.1-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
+To run `potoo-gportugol.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-gportugol-interpreter-v0.2.0-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
 
 ### Intel macOS x86_64
 
 ```sh
 set -euo pipefail
-asset="potoo-gportugol-interpreter-v0.1.1-x86_64-apple-darwin.tar.gz"
+asset="potoo-gportugol-interpreter-v0.2.0-x86_64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -164,7 +164,7 @@ potoo-gportugol example.gpt
 
 ```sh
 set -euo pipefail
-asset="potoo-gportugol-interpreter-v0.1.1-aarch64-apple-darwin.tar.gz"
+asset="potoo-gportugol-interpreter-v0.2.0-aarch64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -180,7 +180,7 @@ On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` t
 With Rust 1.93 or later and network access, Cargo can install the command directly from its tagged source:
 
 ```sh
-cargo install --git https://github.com/diegopn/potoo-gportugol-interpreter.git --tag v0.1.1 --bin potoo-gportugol
+cargo install --git https://github.com/diegopn/potoo-gportugol-interpreter.git --tag v0.2.0 --bin potoo-gportugol
 ```
 
 ## Use as a Rust library
