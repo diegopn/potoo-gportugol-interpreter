@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use crate::{
@@ -220,7 +221,7 @@ struct Interpreter<'a> {
     output_bytes: usize,
     variables: HashMap<String, Variable>,
     scopes: Vec<HashMap<String, Variable>>,
-    functions: HashMap<String, FunctionDecl>,
+    functions: HashMap<String, Rc<FunctionDecl>>,
     call_depth: usize,
     return_types: Vec<Option<DataType>>,
     return_value: Option<Value>,
@@ -244,7 +245,7 @@ impl<'a> Interpreter<'a> {
             scopes: Vec::new(),
             functions: functions
                 .iter()
-                .map(|function| (function.name.clone(), function.clone()))
+                .map(|function| (function.name.clone(), Rc::new(function.clone())))
                 .collect(),
             call_depth: 0,
             return_types: Vec::new(),
@@ -646,9 +647,9 @@ impl<'a> Interpreter<'a> {
         args: &[Expr],
         call_span: SourceSpan,
     ) -> Result<Option<Value>, Diagnostic> {
-        let function = self.functions.get(name).cloned().ok_or_else(|| {
+        let function = Rc::clone(self.functions.get(name).ok_or_else(|| {
             self.runtime_error(format!("function '{name}' is not declared"), name_span)
-        })?;
+        })?);
         if self.call_depth >= self.options.max_call_depth {
             return Err(self.runtime_error("function call depth limit exceeded", call_span));
         }
