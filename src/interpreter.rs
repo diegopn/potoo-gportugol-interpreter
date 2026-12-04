@@ -214,6 +214,17 @@ enum Flow {
     Return(Option<Value>),
 }
 
+fn parameters(
+    function: &FunctionDecl,
+) -> impl Iterator<Item = (&VariableDecl, &crate::ast::Identifier)> {
+    function.parameters.iter().flat_map(|declaration| {
+        declaration
+            .names
+            .iter()
+            .map(move |name| (declaration, name))
+    })
+}
+
 struct Interpreter<'a> {
     io: &'a mut dyn RuntimeIo,
     options: ExecutionOptions,
@@ -654,18 +665,8 @@ impl<'a> Interpreter<'a> {
             return Err(self.runtime_error("function call depth limit exceeded", call_span));
         }
 
-        let parameters = function
-            .parameters
-            .iter()
-            .flat_map(|declaration| {
-                declaration
-                    .names
-                    .iter()
-                    .map(move |name| (declaration, name))
-            })
-            .collect::<Vec<_>>();
         let mut values = Vec::with_capacity(args.len());
-        for (argument, (parameter, _)) in args.iter().zip(&parameters) {
+        for (argument, (parameter, _)) in args.iter().zip(parameters(&function)) {
             let value = self.expression(argument, Some(parameter.data_type))?;
             let value = match value {
                 value if parameter.dimensions.is_empty() => {
@@ -684,7 +685,7 @@ impl<'a> Interpreter<'a> {
         }
 
         self.call_depth += 1;
-        let result = self.run_function(&function, &parameters, values);
+        let result = self.run_function(&function, values);
         self.call_depth -= 1;
         result
     }
@@ -692,13 +693,12 @@ impl<'a> Interpreter<'a> {
     fn run_function(
         &mut self,
         function: &FunctionDecl,
-        parameters: &[(&VariableDecl, &crate::ast::Identifier)],
         values: Vec<Value>,
     ) -> Result<Option<Value>, Diagnostic> {
         let allocation_base = self.allocated_array_elements;
         let frame = (|| {
             let mut scope = HashMap::new();
-            for ((declaration, name), value) in parameters.iter().zip(values) {
+            for ((declaration, name), value) in parameters(function).zip(values) {
                 self.reserve_value(&value, name.span)?;
                 scope.insert(
                     name.name.clone(),
