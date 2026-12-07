@@ -248,3 +248,20 @@ fn collects_diagnostics_from_independent_main_and_function_statements() {
             .contains("return value must be compatible")
     );
 }
+
+#[test]
+fn incompatible_assignment_points_to_the_value_expression() {
+    let source =
+        "algoritmo tipos; variáveis total: inteiro; fim-variáveis início total := \"texto\"; fim";
+    let diagnostics = check_source(source).expect_err("text cannot be assigned to an integer");
+    let value_start = source
+        .find("\"texto\"")
+        .expect("the value should be in source");
+
+    assert_eq!(diagnostics[0].kind, DiagnosticKind::Type);
+    assert_eq!(diagnostics[0].span.start.byte_offset, value_start);
+    assert_eq!(
+        diagnostics[0].span.end.byte_offset,
+        value_start + "\"texto\"".len()
+    );
+}
