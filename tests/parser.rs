@@ -80,6 +80,35 @@ fn binary_and_octal_literals_use_signed_int32_values() {
 }
 
 #[test]
+fn hexadecimal_literals_preserve_signed_int32_boundaries() {
+    let source = "algoritmo hex; variáveis r: real; fim-variáveis início r := 0x7fffffff; r := 0x80000000; r := 0xffffffff; fim";
+    let program = parse(source).expect("hexadecimal integer literals should parse");
+
+    for (statement, expected) in
+        program
+            .main
+            .statements
+            .iter()
+            .zip([i32::MAX as i64, i32::MIN as i64, -1])
+    {
+        let Statement::Assign { value, .. } = statement else {
+            panic!("the main block should contain assignments");
+        };
+        assert_eq!(&value.kind, &ExprKind::Literal(Literal::Integer(expected)));
+    }
+}
+
+#[test]
+fn integer_literal_overflow_keeps_its_token_location() {
+    let source = "algoritmo overflow; início imprima(0x10000000000000000); fim";
+    let diagnostics = parse(source).expect_err("an integer larger than i64 must fail");
+    let token_start = source.find("0x").expect("the literal should be in source");
+
+    assert_eq!(diagnostics[0].message, "integer literal is out of range");
+    assert_eq!(diagnostics[0].span.start.byte_offset, token_start);
+}
+
+#[test]
 fn parses_matrices_and_control_blocks() {
     let program = parse(
         "algoritmo controles;\n\

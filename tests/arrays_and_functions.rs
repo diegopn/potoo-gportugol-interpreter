@@ -150,6 +150,22 @@ fn creates_local_function_scopes_and_allows_recursion() {
 }
 
 #[test]
+fn repeated_calls_preserve_function_results() {
+    let mut io = Io::default();
+    let source = "algoritmo chamadas;\n\
+      variáveis i, total: inteiro; fim-variáveis\n\
+      início i := 0; total := 0;\n\
+        enquanto i < 25 faça total := total + proximo(i); i := i + 1; fim-enquanto\n\
+        imprima(total);\n\
+      fim\n\
+      função proximo(valor: inteiro): inteiro início retorne valor + 1; fim";
+
+    execute(source, &mut io).expect("repeated function calls should execute");
+
+    assert_eq!(io.output, "325\n");
+}
+
+#[test]
 fn rejects_nested_functions_and_reference_parameters() {
     for source in [
         "algoritmo aninhada; início fim função externa() função interna() início fim início fim",

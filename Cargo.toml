@@ -1,6 +1,6 @@
 [package]
 name = "potoo-gportugol-interpreter"
-version = "0.2.0"
+version = "0.3.0"
 description = "Independent Rust interpreter for G-Portugol 1.4.0"
 license = "GPL-3.0-or-later"
 readme = "README.md"
@@ -13,3 +13,6 @@ rust-version = "1.93"
 [lib]
 name = "potoo_gportugol_interpreter"
 path = "src/lib.rs"
+
+[profile.release]
+strip = "symbols"

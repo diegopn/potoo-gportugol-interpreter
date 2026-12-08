@@ -144,7 +144,11 @@ impl<'a> Lexer<'a> {
 
     fn run(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         while let Some(character) = self.current() {
-            if matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{00a0}') {
+            if matches!(character, ' ' | '\t') {
+                self.skip_horizontal_whitespace();
+                continue;
+            }
+            if matches!(character, '\n' | '\r' | '\u{00a0}') {
                 self.advance();
                 continue;
             }
@@ -201,6 +205,19 @@ impl<'a> Lexer<'a> {
         } else {
             Err(self.diagnostics)
         }
+    }
+
+    fn skip_horizontal_whitespace(&mut self) {
+        let skipped = self
+            .source
+            .as_bytes()
+            .get(self.offset..)
+            .expect("lexer offset must be within the source")
+            .iter()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+        self.offset += skipped;
+        self.column += skipped;
     }
 
     fn current(&self) -> Option<char> {
