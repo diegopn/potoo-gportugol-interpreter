@@ -195,6 +195,8 @@ The main APIs are:
 
 The host implements `RuntimeIo` to receive output, provide typed input, signal cancellation, and handle debugger events. This keeps terminal, desktop, or other host I/O outside the interpreter and lets the IDE run it on its existing execution worker.
 
+For composed programs, override `on_execution_event_with_source(source_index, event)` to identify the source of each statement. Index 0 is the main source, and index 1 onward follows the order of the additional sources. The event's line and column are one-based and its byte offset is relative to the indexed source. Map the index to the corresponding host-owned document or path. The default callback delegates to `on_execution_event`, so existing hosts continue to work. Return `Continue`, `Step`, or `Stop` as before. Composed diagnostics retain the existing one-based `source N:` message prefix and source-local positions.
+
 Default resource limits are 1,000,000 execution steps, 1 MiB of output, 1 MiB per string, 100,000 array elements, 32 nested function calls, 128 parser nesting levels, and a 30-second input deadline. The IDE host enforces the input deadline. Other `RuntimeIo` hosts must override `read_line_with_timeout` to enforce it; the default implementation preserves the host's existing blocking `read_line` behavior. Hosts can override the values through `ExecutionOptions`.
 
 ## License

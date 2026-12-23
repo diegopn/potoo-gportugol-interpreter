@@ -5,9 +5,11 @@ impl<'a> Interpreter<'a> {
         io: &'a mut dyn RuntimeIo,
         options: ExecutionOptions,
         functions: Vec<FunctionDecl>,
+        source_ranges: &'a [SourceRange],
     ) -> Self {
         Self {
             io,
+            source_ranges,
             options,
             steps: 0,
             output_bytes: 0,

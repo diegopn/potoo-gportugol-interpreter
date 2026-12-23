@@ -155,4 +155,17 @@ pub trait RuntimeIo {
     fn on_execution_event(&mut self, _event: &ExecutionEvent) -> Result<ControlAction, String> {
         Ok(ControlAction::Continue)
     }
+
+    /// Reports a statement with its zero-based source index. The main source is
+    /// index 0, and additional sources follow in the order passed to
+    /// `execute_with_sources`. The event location is relative to that source.
+    ///
+    /// The default implementation preserves existing debugger hosts.
+    fn on_execution_event_with_source(
+        &mut self,
+        _source_index: usize,
+        event: &ExecutionEvent,
+    ) -> Result<ControlAction, String> {
+        self.on_execution_event(event)
+    }
 }

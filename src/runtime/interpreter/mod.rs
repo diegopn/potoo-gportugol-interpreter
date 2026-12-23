@@ -66,7 +66,7 @@ pub fn execute_with_sources_and_options(
             .map(|diagnostic| label_source_diagnostic(diagnostic, &ranges))
             .collect::<Vec<_>>()
     })?;
-    execute_program(program, io, options).map_err(|diagnostics| {
+    execute_program(program, io, options, &ranges).map_err(|diagnostics| {
         diagnostics
             .into_iter()
             .map(|diagnostic| label_source_diagnostic(diagnostic, &ranges))
@@ -80,13 +80,14 @@ pub fn execute_with_options(
     options: ExecutionOptions,
 ) -> Result<Option<i64>, Vec<Diagnostic>> {
     let program = parse_with_options(source, options)?;
-    execute_program(program, io, options)
+    execute_program(program, io, options, &[])
 }
 
-fn execute_program(
+fn execute_program<'a>(
     program: Program,
-    io: &mut dyn RuntimeIo,
+    io: &'a mut dyn RuntimeIo,
     options: ExecutionOptions,
+    source_ranges: &'a [SourceRange],
 ) -> Result<Option<i64>, Vec<Diagnostic>> {
     check(&program)?;
     let Program {
@@ -95,7 +96,7 @@ fn execute_program(
         functions,
         ..
     } = program;
-    let mut interpreter = Interpreter::new(io, options, functions);
+    let mut interpreter = Interpreter::new(io, options, functions, source_ranges);
     match interpreter.run(&main, &globals) {
         Ok(exit_code) => Ok(exit_code),
         Err(_) if interpreter.stopped => Ok(None),
@@ -141,6 +142,7 @@ fn parameters(
 
 struct Interpreter<'a> {
     io: &'a mut dyn RuntimeIo,
+    source_ranges: &'a [SourceRange],
     options: ExecutionOptions,
     steps: u64,
     output_bytes: usize,
