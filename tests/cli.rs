@@ -124,3 +124,71 @@ fn reports_source_diagnostics_with_a_failure_status() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("1:1"));
 }
+
+#[test]
+fn preserves_long_input_and_main_return_code() {
+    let input = format!("{}\n", "ç".repeat(750));
+    let output = run(
+        "algoritmo teste; variáveis s: literal; fim-variáveis início s := leia(); imprima(s); retorne 37; fim",
+        &input,
+    );
+    assert_eq!(output.status.code(), Some(37));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), input);
+}
+
+#[test]
+fn rejects_unterminated_block_comments() {
+    let output = run("algoritmo teste; início fim /* comentário", "");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unterminated"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn reports_output_failures() {
+    let unique = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "potoo-gportugol-full-{}-{unique}.gpt",
+        std::process::id()
+    ));
+    fs::write(&path, r#"algoritmo teste; início imprima("abc"); fim"#).unwrap();
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let result = Command::new(CLI)
+        .arg(&path)
+        .stdout(Stdio::from(full))
+        .output()
+        .unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("output failed"));
+}
+
+#[test]
+fn eof_uses_zero_values_and_empty_literal() {
+    let output = run(
+        "algoritmo eof; variáveis n: inteiro; r: real; t: literal; c: caractere; l: lógico; fim-variáveis início n := leia(); r := leia(); t := leia(); c := leia(); l := leia(); imprima(n, \"|\", r, \"|\", t, \"|\", c, \"|\", l); fim",
+        "",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "0|0.00|(nulo)|\0|falso\n"
+    );
+}
+
+#[test]
+fn character_literals_use_the_first_utf8_byte() {
+    let output = run(
+        "algoritmo teste; início imprima('é' + 0, \"|\", 'é'); fim",
+        "",
+    );
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"-61|\xc3\n");
+}

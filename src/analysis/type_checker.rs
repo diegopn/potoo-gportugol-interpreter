@@ -17,7 +17,6 @@ mod statements;
 struct Signature {
     parameters: Vec<Type>,
     return_type: Option<DataType>,
-    span: SourceSpan,
 }
 
 pub fn check(program: &Program) -> Result<(), Vec<Diagnostic>> {
@@ -64,7 +63,6 @@ impl<'a> Checker<'a> {
                     })
                     .collect(),
                 return_type: function.return_type,
-                span: function.name_span,
             };
             if self.globals.contains_key(&function.name)
                 || is_builtin_function(&function.name)

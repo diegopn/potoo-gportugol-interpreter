@@ -126,6 +126,34 @@ impl Default for ExecutionOptions {
 
 pub trait RuntimeIo {
     fn write(&mut self, text: &str);
+
+    /// Writes bytes that may not be valid UTF-8. Text-only hosts receive
+    /// hexadecimal escapes for invalid bytes. Override to preserve raw output.
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        let mut remaining = bytes;
+        loop {
+            match std::str::from_utf8(remaining) {
+                Ok(text) => {
+                    self.write(text);
+                    break;
+                }
+                Err(error) => {
+                    let valid = error.valid_up_to();
+                    if valid > 0 {
+                        self.write(std::str::from_utf8(&remaining[..valid]).expect("valid prefix"));
+                    }
+                    let invalid = error.error_len().unwrap_or(remaining.len() - valid);
+                    let mut escaped = String::new();
+                    for byte in &remaining[valid..valid + invalid] {
+                        use std::fmt::Write;
+                        write!(&mut escaped, "\\x{byte:02x}").expect("writing to a string");
+                    }
+                    self.write(&escaped);
+                    remaining = &remaining[valid + invalid..];
+                }
+            }
+        }
+    }
     fn read_line(&mut self, prompt: &InputPrompt) -> Result<String, String>;
 
     /// Reads input with a host-enforced deadline when the host can interrupt its input source.
@@ -135,6 +163,16 @@ pub trait RuntimeIo {
         _timeout: Duration,
     ) -> Result<String, String> {
         self.read_line(prompt)
+    }
+
+    /// Reads from the identified source. The prompt's byte offset is relative to that source.
+    fn read_line_with_source_and_timeout(
+        &mut self,
+        _source_index: usize,
+        prompt: &InputPrompt,
+        timeout: Duration,
+    ) -> Result<String, String> {
+        self.read_line_with_timeout(prompt, timeout)
     }
 
     fn should_stop(&mut self) -> bool {

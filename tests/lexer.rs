@@ -68,14 +68,14 @@ fn accepts_a_utf8_bom_only_at_the_start_of_a_source() {
 
 #[test]
 fn matches_gpt_whitespace_rules() {
-    for whitespace in [' ', '\t', '\n', '\r', '\u{00a0}'] {
+    for whitespace in [' ', '\t', '\n', '\r'] {
         let source = format!("algoritmo{whitespace}teste; início fim");
-        lex(&source).expect("GPT whitespace and ignored NBSP should be accepted");
+        lex(&source).expect("GPT whitespace should be accepted");
     }
 
-    for whitespace in ['\u{000b}', '\u{000c}'] {
+    for whitespace in ['\u{000b}', '\u{000c}', '\u{00a0}'] {
         let source = format!("algoritmo{whitespace}teste; início fim");
-        let diagnostics = lex(&source).expect_err("VT and FF are not GPT whitespace");
+        let diagnostics = lex(&source).expect_err("VT, FF and NBSP are not GPT whitespace");
         assert_eq!(diagnostics[0].kind, DiagnosticKind::Lexical);
     }
 }

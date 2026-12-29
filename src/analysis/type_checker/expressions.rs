@@ -64,17 +64,25 @@ impl<'a> Checker<'a> {
                     )),
                 }
             }
-            ExprKind::Binary { left, op, right } => {
-                if is_untyped_leia(left) || is_untyped_leia(right) {
-                    return Err(self.error(
-                        DiagnosticKind::Type,
-                        "leia cannot be used as a binary operand",
-                        expression.span,
-                    ));
+            ExprKind::Binary { .. } => {
+                let (first, operations) = crate::ast::binary_left_spine(expression);
+                for (index, (_, right, span)) in operations.iter().enumerate() {
+                    if is_untyped_leia(right)
+                        || (index + 1 == operations.len() && is_untyped_leia(first))
+                    {
+                        return Err(self.error(
+                            DiagnosticKind::Type,
+                            "leia cannot be used as a binary operand",
+                            *span,
+                        ));
+                    }
                 }
-                let left_type = self.expression(left, locals, None)?;
-                let right_type = self.expression(right, locals, None)?;
-                self.binary_type(*op, left_type, right_type, expression.span)
+                let mut left_type = self.expression(first, locals, None)?;
+                for (op, right, span) in operations.into_iter().rev() {
+                    let right_type = self.expression(right, locals, None)?;
+                    left_type = self.binary_type(op, left_type, right_type, span)?;
+                }
+                Ok(left_type)
             }
         }
     }
@@ -256,7 +264,7 @@ impl<'a> Checker<'a> {
                 Err(self.error(
                     DiagnosticKind::Type,
                     format!("function '{name}' does not return a value"),
-                    signature.span,
+                    name_span,
                 ))
             } else {
                 Ok(None)

@@ -262,7 +262,9 @@ impl<'a> Interpreter<'a> {
         span: SourceSpan,
     ) -> Result<Value, Diagnostic> {
         if data_type == DataType::Real {
-            Ok(Value::Real(value.real().unwrap_or(0.0) + step as f64))
+            Ok(Value::ComputedReal(round_gpt_real(
+                value.real().unwrap_or(0.0) + step as f64,
+            )))
         } else {
             let next = i64::from(
                 (value

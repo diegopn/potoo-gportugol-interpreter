@@ -148,7 +148,7 @@ impl<'a> Lexer<'a> {
                 self.skip_horizontal_whitespace();
                 continue;
             }
-            if matches!(character, '\n' | '\r' | '\u{00a0}') {
+            if matches!(character, '\n' | '\r') {
                 self.advance();
                 continue;
             }
@@ -443,6 +443,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn block_comment(&mut self) {
+        let start = self.location();
         self.advance();
         self.advance();
         while !self.is_at_end() {
@@ -453,6 +454,14 @@ impl<'a> Lexer<'a> {
             }
             self.advance();
         }
+        self.diagnostics.push(Diagnostic::new(
+            DiagnosticKind::Lexical,
+            "unterminated block comment",
+            SourceSpan {
+                start,
+                end: self.location(),
+            },
+        ));
     }
 
     fn operator_or_error(&mut self, start: SourceLocation, character: char) {

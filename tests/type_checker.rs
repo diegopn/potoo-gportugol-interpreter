@@ -265,3 +265,14 @@ fn incompatible_assignment_points_to_the_value_expression() {
         value_start + "\"texto\"".len()
     );
 }
+
+#[test]
+fn rejects_nonbreaking_space_and_points_to_calls_without_return_values() {
+    let error = parse("algoritmo teste; início imprima(\u{00a0}1); fim")
+        .err()
+        .unwrap();
+    assert_eq!(error[0].kind, DiagnosticKind::Lexical);
+    let source = "algoritmo teste; início imprima(f()); fim função f() início fim";
+    let error = check(&parse(source).unwrap()).unwrap_err();
+    assert_eq!(error[0].span.start.byte_offset, source.find("f()").unwrap());
+}

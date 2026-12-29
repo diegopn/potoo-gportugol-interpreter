@@ -68,7 +68,7 @@ impl<'a> Interpreter<'a> {
             .collect()
     }
 
-    pub(super) fn write(&mut self, text: &str, span: SourceSpan) -> Result<(), Diagnostic> {
+    pub(super) fn write(&mut self, text: &[u8], span: SourceSpan) -> Result<(), Diagnostic> {
         let next_total = self
             .output_bytes
             .checked_add(text.len())
@@ -76,7 +76,7 @@ impl<'a> Interpreter<'a> {
         if next_total > self.options.max_output_bytes {
             return Err(self.runtime_error("output limit exceeded", span));
         }
-        self.io.write(text);
+        self.io.write_bytes(text);
         self.output_bytes = next_total;
         Ok(())
     }

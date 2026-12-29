@@ -57,7 +57,7 @@ impl Parser {
         parse: impl FnOnce(&mut Self) -> ParseResult<T>,
     ) -> ParseResult<T> {
         self.nesting += 1;
-        if self.nesting > self.options.max_parse_depth {
+        if self.nesting > self.options.max_parse_depth.clamp(1, 64) {
             self.nesting -= 1;
             return Err(self.error("parser nesting limit exceeded"));
         }

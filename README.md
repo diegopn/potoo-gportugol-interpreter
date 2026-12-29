@@ -195,9 +195,11 @@ The main APIs are:
 
 The host implements `RuntimeIo` to receive output, provide typed input, signal cancellation, and handle debugger events. This keeps terminal, desktop, or other host I/O outside the interpreter and lets the IDE run it on its existing execution worker.
 
+Output is normally delivered as UTF-8 text. Character values can also contain a single byte that is not valid UTF-8. Override `write_bytes` to receive the original bytes. The default implementation escapes invalid bytes as `\\xNN` for text-only hosts, and the CLI writes them directly.
+
 For composed programs, override `on_execution_event_with_source(source_index, event)` to identify the source of each statement. Index 0 is the main source, and index 1 onward follows the order of the additional sources. The event's line and column are one-based and its byte offset is relative to the indexed source. Map the index to the corresponding host-owned document or path. The default callback delegates to `on_execution_event`, so existing hosts continue to work. Return `Continue`, `Step`, or `Stop` as before. Composed diagnostics retain the existing one-based `source N:` message prefix and source-local positions.
 
-Default resource limits are 1,000,000 execution steps, 1 MiB of output, 1 MiB per string, 100,000 array elements, 32 nested function calls, 128 parser nesting levels, and a 30-second input deadline. The IDE host enforces the input deadline. Other `RuntimeIo` hosts must override `read_line_with_timeout` to enforce it; the default implementation preserves the host's existing blocking `read_line` behavior. Hosts can override the values through `ExecutionOptions`.
+Default resource limits are 1,000,000 execution steps, 1 MiB of output, 1 MiB per string, 100,000 array elements, 32 nested function calls, 128 configured parser nesting levels, and a 30-second input deadline. Expression trees have a hard limit of 128, and syntax nesting has a hard limit of 64, to protect the host stack. The IDE host enforces the input deadline. Other `RuntimeIo` hosts must override `read_line_with_timeout` or `read_line_with_source_and_timeout` to enforce it; the default implementation preserves the host's existing blocking `read_line` behavior. Hosts can override the values through `ExecutionOptions`.
 
 ## License
 
@@ -224,3 +226,5 @@ DOI: [10.6084/m9.figshare.34914234](https://doi.org/10.6084/m9.figshare.34914234
 Suggested reference (ABNT NBR 6023:2018):
 
 > NASCIMENTO, Diego Pereira do. *G-Portugol interpreter v0.1.0*. 2026. Programa de computador. Disponível em: https://doi.org/10.6084/m9.figshare.34914234. Acesso em: 4 nov. 2026.
+
+A análise limita o aninhamento sintático a 64 níveis e a profundidade estrutural de expressões a 128, mesmo quando a opção max_parse_depth é maior. Operações binárias à esquerda são verificadas e executadas sem recursão nessa cadeia. Pilhas nativas muito pequenas ainda exigem isolamento do processo, especialmente com aninhamento sintático.

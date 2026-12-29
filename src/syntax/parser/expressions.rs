@@ -1,6 +1,46 @@
 use super::*;
 
+// Bound recursive AST destruction and handling of nested expressions.
+const MAX_EXPRESSION_DEPTH: usize = 128;
+
+fn expression_depth_exceeds(root: &Expr, limit: usize) -> bool {
+    let mut pending = vec![(root, 1)];
+    while let Some((expression, depth)) = pending.pop() {
+        if depth > limit {
+            return true;
+        }
+        match &expression.kind {
+            ExprKind::Literal(_) => {}
+            ExprKind::Variable(value) => {
+                pending.extend(value.indexes.iter().map(|index| (index, depth + 1)))
+            }
+            ExprKind::Call { args, .. } => {
+                pending.extend(args.iter().map(|argument| (argument, depth + 1)))
+            }
+            ExprKind::Unary { value, .. } => pending.push((value, depth + 1)),
+            ExprKind::Binary { left, right, .. } => {
+                pending.push((left, depth + 1));
+                pending.push((right, depth + 1));
+            }
+        }
+    }
+    false
+}
+
 impl Parser {
+    fn checked_expression(&self, expression: Expr) -> ParseResult<Expr> {
+        let limit = self.options.max_parse_depth.clamp(1, MAX_EXPRESSION_DEPTH);
+        if expression_depth_exceeds(&expression, limit) {
+            Err(Diagnostic::new(
+                DiagnosticKind::Syntax,
+                "expression nesting limit exceeded",
+                expression.span,
+            ))
+        } else {
+            Ok(expression)
+        }
+    }
+
     pub(super) fn lvalue(&mut self) -> ParseResult<LValue> {
         let name = self.identifier()?;
         let mut indexes = Vec::new();
@@ -61,7 +101,7 @@ impl Parser {
             }
             self.advance();
             let right = self.expression(precedence + 1)?;
-            left = Expr {
+            left = self.checked_expression(Expr {
                 span: SourceSpan {
                     start: left.span.start,
                     end: right.span.end,
@@ -71,9 +111,9 @@ impl Parser {
                     op: operator,
                     right: Box::new(right),
                 },
-            };
+            })?;
         }
-        Ok(left)
+        self.checked_expression(left)
     }
 
     fn unary(&mut self) -> ParseResult<Expr> {

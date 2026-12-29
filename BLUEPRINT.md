@@ -4,7 +4,7 @@
 
 Parses G-Portugol programs, checks types, and executes expressions, functions, control flow and I/O through RuntimeIo. This document describes the current local implementation and the boundaries future changes should preserve. The interpreter remains an independent Rust crate; IDE adapters and cross-interpreter orchestration belong outside this repository.
 
-- Package: `potoo-gportugol-interpreter` `0.3.0`
+- Package: `potoo-gportugol-interpreter` `0.4.0`
 - License: `GPL-3.0-or-later`
 - Repository: https://github.com/diegopn/potoo-gportugol-interpreter
 - Executable target(s):
