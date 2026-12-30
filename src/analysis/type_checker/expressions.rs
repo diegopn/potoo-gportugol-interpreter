@@ -1,4 +1,5 @@
 use super::*;
+use crate::builtins::Builtin;
 
 impl<'a> Checker<'a> {
     pub(super) fn expression(
@@ -142,8 +143,8 @@ impl<'a> Checker<'a> {
         call_span: SourceSpan,
         value_required: bool,
     ) -> Result<Option<Type>, Diagnostic> {
-        match name {
-            "imprima" => {
+        match Builtin::from_name(name) {
+            Some(Builtin::Print) => {
                 if args.is_empty() {
                     return Err(self.error(
                         DiagnosticKind::Type,
@@ -171,7 +172,7 @@ impl<'a> Checker<'a> {
                     Ok(None)
                 };
             }
-            "leia" => {
+            Some(Builtin::Read) => {
                 if !args.is_empty() {
                     return Err(self.error(
                         DiagnosticKind::Type,
@@ -194,11 +195,7 @@ impl<'a> Checker<'a> {
             _ => {}
         }
 
-        let parameter_count = match name {
-            "absoluto" | "arredonda" | "raiz_quadrada" => Some(1),
-            "potencia" => Some(2),
-            _ => None,
-        };
+        let parameter_count = Builtin::from_name(name).and_then(Builtin::numeric_arity);
         if let Some(parameter_count) = parameter_count {
             if args.len() != parameter_count {
                 return Err(self.error(

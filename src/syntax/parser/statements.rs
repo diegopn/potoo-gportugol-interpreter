@@ -1,7 +1,7 @@
 use super::*;
 
 impl Parser {
-    pub(super) fn block(&mut self) -> ParseResult<Block> {
+    pub(super) fn block(&mut self, allow_debug_close: bool) -> ParseResult<Block> {
         let start = self
             .expect(TokenKind::Start, "expected 'início'")?
             .span
@@ -11,7 +11,12 @@ impl Parser {
             statements.push(self.statement()?);
         }
         let end = self
-            .expect(TokenKind::End, "expected 'fim' to close block")?
+            .expect_debug_close(
+                TokenKind::End,
+                "fim",
+                "expected 'fim' to close block",
+                allow_debug_close,
+            )?
             .span
             .end;
         Ok(Block {
@@ -46,7 +51,10 @@ impl Parser {
 
     fn assignment_statement(&mut self) -> ParseResult<Statement> {
         let target = self.lvalue()?;
-        self.expect(TokenKind::Assign, "expected ':=' in assignment")?;
+        self.expect(
+            TokenKind::Assign,
+            &format!("expected '{}' in assignment", crate::ASSIGNMENT_OPERATOR),
+        )?;
         let value = self.expression(0)?;
         let end = self
             .expect(TokenKind::Semicolon, "expected ';' after assignment")?
@@ -89,7 +97,10 @@ impl Parser {
         } else {
             None
         };
-        let end = self.expect(TokenKind::EndIf, "expected 'fim-se'")?.span.end;
+        let end = self
+            .expect_debug_close(TokenKind::EndIf, "fim-se", "expected 'fim-se'", true)?
+            .span
+            .end;
         Ok(Statement::If {
             condition,
             then_branch,

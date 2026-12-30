@@ -1,4 +1,5 @@
 use super::*;
+use crate::builtins::Builtin;
 
 impl<'a> Interpreter<'a> {
     pub(super) fn print(&mut self, args: &[Expr], span: SourceSpan) -> Result<(), Diagnostic> {
@@ -31,13 +32,13 @@ impl<'a> Interpreter<'a> {
         expected: Option<DataType>,
         call_span: SourceSpan,
     ) -> Result<Option<Value>, Diagnostic> {
-        match name {
-            "imprima" => {
+        match Builtin::from_name(name) {
+            Some(Builtin::Print) => {
                 self.print(args, call_span)?;
                 Ok(None)
             }
-            "leia" => self.read_input(args, name_span.start, expected).map(Some),
-            "absoluto" | "arredonda" | "potencia" | "raiz_quadrada" => {
+            Some(Builtin::Read) => self.read_input(args, name_span.start, expected).map(Some),
+            Some(Builtin::Absolute | Builtin::Round | Builtin::Power | Builtin::SquareRoot) => {
                 self.standard_function(name, args, call_span).map(Some)
             }
             _ => self.call_function(name, name_span, args, call_span),
@@ -50,7 +51,10 @@ impl<'a> Interpreter<'a> {
         args: &[Expr],
         span: SourceSpan,
     ) -> Result<Value, Diagnostic> {
-        let expected = if name == "potencia" { 2 } else { 1 };
+        let builtin = Builtin::from_name(name).expect("standard function is registered");
+        let expected = builtin
+            .numeric_arity()
+            .expect("standard function has numeric arguments");
         if args.len() != expected {
             return Err(self.runtime_error(
                 format!(
@@ -67,7 +71,7 @@ impl<'a> Interpreter<'a> {
                     .convert(DataType::Real, argument.span)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if name == "arredonda" {
+        if builtin == Builtin::Round {
             let value = self.return_value.clone().map_or_else(
                 || Value::zero(DataType::Real),
                 |value| value.retag(DataType::Real),
@@ -76,10 +80,10 @@ impl<'a> Interpreter<'a> {
             return Ok(value);
         }
         let first = values.remove(0).real().unwrap_or_default();
-        let result = match name {
-            "absoluto" if first >= 0.0 => first,
-            "absoluto" => round_gpt_real(first.abs()),
-            "potencia" => {
+        let result = match builtin {
+            Builtin::Absolute if first >= 0.0 => first,
+            Builtin::Absolute => round_gpt_real(first.abs()),
+            Builtin::Power => {
                 let exponent = values[0].real().unwrap_or_default();
                 if exponent == 0.0 {
                     1.0
@@ -100,7 +104,7 @@ impl<'a> Interpreter<'a> {
                     result
                 }
             }
-            "raiz_quadrada" => {
+            Builtin::SquareRoot => {
                 let n = first as i32;
                 let mut x = 0.0;
                 let mut xn = 0.0;

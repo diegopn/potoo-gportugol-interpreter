@@ -138,15 +138,12 @@ impl<'a> Checker<'a> {
 }
 
 fn is_builtin_function(name: &str) -> bool {
-    matches!(
-        name,
-        "leia" | "imprima" | "absoluto" | "arredonda" | "potencia" | "raiz_quadrada"
-    )
+    crate::builtins::Builtin::from_name(name).is_some()
 }
 
 fn is_untyped_leia(expression: &Expr) -> bool {
     matches!(
         &expression.kind,
-        ExprKind::Call { name, args, .. } if name == "leia" && args.is_empty()
+        ExprKind::Call { name, args, .. } if crate::builtins::Builtin::from_name(name) == Some(crate::builtins::Builtin::Read) && args.is_empty()
     )
 }

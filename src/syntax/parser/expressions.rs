@@ -100,6 +100,9 @@ impl Parser {
                 break;
             }
             self.advance();
+            if matches!(self.current().kind, TokenKind::Plus | TokenKind::Minus) {
+                return Err(self.error("use parênteses ao aplicar sinal após um operador binário, por exemplo 3 + (-2)"));
+            }
             let right = self.expression(precedence + 1)?;
             left = self.checked_expression(Expr {
                 span: SourceSpan {
