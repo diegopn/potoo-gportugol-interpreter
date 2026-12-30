@@ -11,7 +11,10 @@ impl<'a> Interpreter<'a> {
                 let value = match literal {
                     Literal::Integer(value) => Value::Integer(*value),
                     Literal::Real(value) => Value::Real(*value),
-                    Literal::Character(value) => Value::Character(*value),
+                    Literal::Character(value) => {
+                        let mut buffer = [0; 4];
+                        Value::CharacterByte(value.encode_utf8(&mut buffer).as_bytes()[0] as i8)
+                    }
                     Literal::String(value) => Value::Literal(value.clone()),
                     Literal::Logical(value) => Value::Logical(*value),
                 };
@@ -35,10 +38,14 @@ impl<'a> Interpreter<'a> {
                 let value = self.expression(value, None)?;
                 self.unary(*op, value, expression.span)
             }
-            ExprKind::Binary { left, op, right } => {
-                let left_value = self.expression(left, None)?;
-                let right_value = self.expression(right, None)?;
-                self.binary(*op, left_value, right_value, expression.span)
+            ExprKind::Binary { .. } => {
+                let (first, operations) = crate::ast::binary_left_spine(expression);
+                let mut left_value = self.expression(first, None)?;
+                for (op, right, span) in operations.into_iter().rev() {
+                    let right_value = self.expression(right, None)?;
+                    left_value = self.binary(op, left_value, right_value, span)?;
+                }
+                Ok(left_value)
             }
         }
     }
@@ -59,10 +66,22 @@ impl<'a> Interpreter<'a> {
             ));
         }
         let data_type = expected.unwrap_or(DataType::Literal);
-        let prompt = InputPrompt { data_type, source };
+        let source_index = self
+            .source_ranges
+            .partition_point(|range| range.start <= source.byte_offset)
+            .saturating_sub(1);
+        let mut local_source = source;
+        if let Some(range) = self.source_ranges.get(source_index) {
+            local_source.byte_offset = local_source.byte_offset.saturating_sub(range.start);
+        }
+        let prompt = InputPrompt {
+            data_type,
+            source: local_source,
+        };
         let input = self
             .io
-            .read_line_with_timeout(
+            .read_line_with_source_and_timeout(
+                source_index,
                 &prompt,
                 Duration::from_millis(self.options.max_input_wait_millis),
             )
@@ -76,15 +95,6 @@ impl<'a> Interpreter<'a> {
                 )
             })?;
         let input = input.trim_end_matches(['\r', '\n']);
-        let input = if input.len() > 1023 {
-            let mut end = 1023;
-            while !input.is_char_boundary(end) {
-                end -= 1;
-            }
-            &input[..end]
-        } else {
-            input
-        };
         let value = match data_type {
             DataType::Integer => Value::Integer(parse_integer_prefix(&input)),
             DataType::Real => Value::Real(parse_real_prefix(&input)),
@@ -113,14 +123,18 @@ impl<'a> Interpreter<'a> {
         match operator {
             UnaryOp::Positive => match value {
                 Value::Integer(value) => Ok(Value::Integer(i64::from(value as i32))),
-                Value::Real(value) => Ok(Value::Real(round_gpt_real(value))),
+                Value::Real(value) | Value::ComputedReal(value) => {
+                    Ok(Value::ComputedReal(round_gpt_real(value)))
+                }
                 value => Ok(value),
             },
             UnaryOp::Negative => match value {
                 Value::Integer(value) => {
                     Ok(Value::Integer(i64::from((value as i32).wrapping_neg())))
                 }
-                Value::Real(value) => Ok(Value::Real(round_gpt_real(-value))),
+                Value::Real(value) | Value::ComputedReal(value) => {
+                    Ok(Value::ComputedReal(round_gpt_real(-value)))
+                }
                 Value::Character(value) => Ok(Value::DeclaredType {
                     data_type: DataType::Character,
                     value: Box::new(Value::Integer(-i64::from(value as u32))),
@@ -275,7 +289,7 @@ impl<'a> Interpreter<'a> {
                     if operator == BinaryOp::Divide && right == 0.0 {
                         return Err(self.runtime_error("division by zero", span));
                     }
-                    Ok(Value::Real(round_gpt_real(match operator {
+                    Ok(Value::ComputedReal(round_gpt_real(match operator {
                         BinaryOp::Add => left + right,
                         BinaryOp::Subtract => left - right,
                         BinaryOp::Multiply => left * right,

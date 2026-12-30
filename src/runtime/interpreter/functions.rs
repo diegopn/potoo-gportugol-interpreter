@@ -1,11 +1,12 @@
 use super::*;
+use crate::builtins::Builtin;
 
 impl<'a> Interpreter<'a> {
     pub(super) fn print(&mut self, args: &[Expr], span: SourceSpan) -> Result<(), Diagnostic> {
-        let mut output = String::new();
+        let mut output = Vec::new();
         for argument in args {
             let value = self.expression(argument, None)?;
-            let text = value.output_text().ok_or_else(|| {
+            let text = value.output_bytes().ok_or_else(|| {
                 self.runtime_error("cannot print an entire matrix", argument.span)
             })?;
             let pending_bytes = output
@@ -17,9 +18,9 @@ impl<'a> Interpreter<'a> {
             if pending_bytes > self.options.max_output_bytes {
                 return Err(self.runtime_error("output limit exceeded", span));
             }
-            output.push_str(&text);
+            output.extend_from_slice(&text);
         }
-        output.push('\n');
+        output.push(b'\n');
         self.write(&output, span)
     }
 
@@ -31,13 +32,13 @@ impl<'a> Interpreter<'a> {
         expected: Option<DataType>,
         call_span: SourceSpan,
     ) -> Result<Option<Value>, Diagnostic> {
-        match name {
-            "imprima" => {
+        match Builtin::from_name(name) {
+            Some(Builtin::Print) => {
                 self.print(args, call_span)?;
                 Ok(None)
             }
-            "leia" => self.read_input(args, name_span.start, expected).map(Some),
-            "absoluto" | "arredonda" | "potencia" | "raiz_quadrada" => {
+            Some(Builtin::Read) => self.read_input(args, name_span.start, expected).map(Some),
+            Some(Builtin::Absolute | Builtin::Round | Builtin::Power | Builtin::SquareRoot) => {
                 self.standard_function(name, args, call_span).map(Some)
             }
             _ => self.call_function(name, name_span, args, call_span),
@@ -50,7 +51,10 @@ impl<'a> Interpreter<'a> {
         args: &[Expr],
         span: SourceSpan,
     ) -> Result<Value, Diagnostic> {
-        let expected = if name == "potencia" { 2 } else { 1 };
+        let builtin = Builtin::from_name(name).expect("standard function is registered");
+        let expected = builtin
+            .numeric_arity()
+            .expect("standard function has numeric arguments");
         if args.len() != expected {
             return Err(self.runtime_error(
                 format!(
@@ -67,7 +71,7 @@ impl<'a> Interpreter<'a> {
                     .convert(DataType::Real, argument.span)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if name == "arredonda" {
+        if builtin == Builtin::Round {
             let value = self.return_value.clone().map_or_else(
                 || Value::zero(DataType::Real),
                 |value| value.retag(DataType::Real),
@@ -76,10 +80,10 @@ impl<'a> Interpreter<'a> {
             return Ok(value);
         }
         let first = values.remove(0).real().unwrap_or_default();
-        let result = match name {
-            "absoluto" if first >= 0.0 => first,
-            "absoluto" => round_gpt_real(first.abs()),
-            "potencia" => {
+        let result = match builtin {
+            Builtin::Absolute if first >= 0.0 => first,
+            Builtin::Absolute => round_gpt_real(first.abs()),
+            Builtin::Power => {
                 let exponent = values[0].real().unwrap_or_default();
                 if exponent == 0.0 {
                     1.0
@@ -100,7 +104,7 @@ impl<'a> Interpreter<'a> {
                     result
                 }
             }
-            "raiz_quadrada" => {
+            Builtin::SquareRoot => {
                 let n = first as i32;
                 let mut x = 0.0;
                 let mut xn = 0.0;
@@ -136,7 +140,7 @@ impl<'a> Interpreter<'a> {
             }
             _ => unreachable!(),
         };
-        let value = Value::Real(result);
+        let value = Value::ComputedReal(result);
         self.return_value = Some(value.clone());
         Ok(value)
     }
@@ -155,28 +159,36 @@ impl<'a> Interpreter<'a> {
             return Err(self.runtime_error("function call depth limit exceeded", call_span));
         }
 
-        let mut values = Vec::with_capacity(args.len());
-        for (argument, (parameter, _)) in args.iter().zip(parameters(&function)) {
-            let value = self.expression(argument, Some(parameter.data_type))?;
-            let value = match value {
-                value if parameter.dimensions.is_empty() => {
-                    value.convert(parameter.data_type, argument.span)?
-                }
-                Value::Array {
-                    dimensions, values, ..
-                } => Value::Array {
-                    element: parameter.data_type,
-                    dimensions,
-                    values,
-                },
-                value => value,
-            };
-            values.push(value);
-        }
-
-        self.call_depth += 1;
-        let result = self.run_function(&function, values);
-        self.call_depth -= 1;
+        let allocation_base = self.allocated_array_elements;
+        let result = (|| {
+            let mut values = Vec::with_capacity(args.len());
+            for (argument, (parameter, _)) in args.iter().zip(parameters(&function)) {
+                let value = if let ExprKind::Variable(lvalue) = &argument.kind {
+                    self.read_lvalue_reserved(lvalue, true)?
+                } else {
+                    self.expression(argument, Some(parameter.data_type))?
+                };
+                let value = match value {
+                    value if parameter.dimensions.is_empty() => {
+                        value.convert(parameter.data_type, argument.span)?
+                    }
+                    Value::Array {
+                        dimensions, values, ..
+                    } => Value::Array {
+                        element: parameter.data_type,
+                        dimensions,
+                        values,
+                    },
+                    value => value,
+                };
+                values.push(value);
+            }
+            self.call_depth += 1;
+            let result = self.run_function(&function, values);
+            self.call_depth -= 1;
+            result
+        })();
+        self.allocated_array_elements = allocation_base;
         result
     }
 
@@ -189,7 +201,6 @@ impl<'a> Interpreter<'a> {
         let frame = (|| {
             let mut scope = HashMap::new();
             for ((declaration, name), value) in parameters(function).zip(values) {
-                self.reserve_value(&value, name.span)?;
                 scope.insert(
                     name.name.clone(),
                     Variable {
@@ -256,15 +267,11 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    pub(super) fn reserve_value(
+    pub(super) fn reserve_elements(
         &mut self,
-        value: &Value,
+        count: usize,
         span: SourceSpan,
     ) -> Result<(), Diagnostic> {
-        let count = match value {
-            Value::Array { values, .. } => values.len(),
-            _ => return Ok(()),
-        };
         let allocated = self
             .allocated_array_elements
             .checked_add(count)

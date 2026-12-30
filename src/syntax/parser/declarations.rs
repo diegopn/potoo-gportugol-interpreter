@@ -1,7 +1,7 @@
 use super::*;
 
 impl Parser {
-    pub(super) fn program(mut self) -> ParseResult<Program> {
+    pub(super) fn program(&mut self) -> ParseResult<Program> {
         let start = self.current().span.start;
         self.expect(TokenKind::Algorithm, "expected 'algoritmo'")?;
         let name = self.expect(TokenKind::Identifier, "expected algorithm name")?;
@@ -11,7 +11,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        let main = self.block()?;
+        let main = self.block(true)?;
         let mut functions = Vec::new();
         while self.matches(TokenKind::Function) {
             functions.push(self.function()?);
@@ -154,7 +154,7 @@ impl Parser {
         while self.check(TokenKind::Identifier) {
             locals.push(self.variable_declaration(true)?);
         }
-        let body = self.block()?;
+        let body = self.block(false)?;
         Ok(FunctionDecl {
             name: name.name,
             name_span: name.span,

@@ -78,47 +78,102 @@ pub struct Token {
     pub span: SourceSpan,
 }
 
-const KEYWORDS: &[(&str, TokenKind)] = &[
-    ("fim-variáveis", TokenKind::EndVariables),
-    ("fim-enquanto", TokenKind::EndWhile),
-    ("fim-para", TokenKind::EndFor),
-    ("fim-se", TokenKind::EndIf),
-    ("algoritmo", TokenKind::Algorithm),
-    ("variáveis", TokenKind::Variables),
-    ("inteiro", TokenKind::Integer),
-    ("caractere", TokenKind::Character),
-    ("literal", TokenKind::Literal),
-    ("lógico", TokenKind::Logical),
-    ("verdadeiro", TokenKind::True),
-    ("falso", TokenKind::False),
-    ("início", TokenKind::Start),
-    ("fim", TokenKind::End),
-    ("ou", TokenKind::Or),
-    ("e", TokenKind::And),
-    ("não", TokenKind::Not),
-    ("se", TokenKind::If),
-    ("senão", TokenKind::Else),
-    ("então", TokenKind::Then),
-    ("enquanto", TokenKind::While),
-    ("faça", TokenKind::Do),
-    ("para", TokenKind::For),
-    ("de", TokenKind::From),
-    ("até", TokenKind::To),
-    ("passo", TokenKind::Step),
-    ("matriz", TokenKind::Matrix),
-    ("inteiros", TokenKind::Integers),
-    ("reais", TokenKind::Reals),
-    ("caracteres", TokenKind::Characters),
-    ("literais", TokenKind::Literals),
-    ("lógicos", TokenKind::Logicals),
-    ("real", TokenKind::Real),
-    ("função", TokenKind::Function),
-    ("retorne", TokenKind::Return),
-    ("repita", TokenKind::Repeat),
-];
+macro_rules! keywords {
+    ($($word:literal => $kind:ident),+ $(,)?) => {
+        const KEYWORDS: &[(&str, TokenKind)] = &[$(($word, TokenKind::$kind)),+];
+        /// Words recognized as keywords by the lexer.
+        pub const LANGUAGE_KEYWORDS: &[&str] = &[$($word),+];
+    };
+}
+
+keywords! {
+    "fim-variáveis" => EndVariables,
+    "fim-enquanto" => EndWhile,
+    "fim-para" => EndFor,
+    "fim-se" => EndIf,
+    "algoritmo" => Algorithm,
+    "variáveis" => Variables,
+    "inteiro" => Integer,
+    "caractere" => Character,
+    "literal" => Literal,
+    "lógico" => Logical,
+    "verdadeiro" => True,
+    "falso" => False,
+    "início" => Start,
+    "fim" => End,
+    "ou" => Or,
+    "e" => And,
+    "não" => Not,
+    "se" => If,
+    "senão" => Else,
+    "então" => Then,
+    "enquanto" => While,
+    "faça" => Do,
+    "para" => For,
+    "de" => From,
+    "até" => To,
+    "passo" => Step,
+    "matriz" => Matrix,
+    "inteiros" => Integers,
+    "reais" => Reals,
+    "caracteres" => Characters,
+    "literais" => Literals,
+    "lógicos" => Logicals,
+    "real" => Real,
+    "função" => Function,
+    "retorne" => Return,
+    "repita" => Repeat,
+}
+
+pub(crate) fn unclosed_block_comment(source: &str) -> Option<SourceSpan> {
+    if !source.contains("/*") {
+        return None;
+    }
+    let mut lexer = Lexer::new(source, false);
+    let _ = lexer.run();
+    lexer.unclosed_comment
+}
+
+pub(crate) fn lex_for_highlight(source: &str, cancelled: &dyn Fn() -> bool) -> Option<Vec<Token>> {
+    let mut lexer = Lexer::new(source, true);
+    lexer.regions = Some(crate::editor::EditorRegions::new(cancelled));
+    let tokens = match lexer.run() {
+        Ok(tokens) => tokens,
+        Err(_) => std::mem::take(&mut lexer.tokens),
+    };
+    (!cancelled()).then_some(tokens)
+}
+
+pub(crate) fn editor_regions(
+    source: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Vec<crate::SourceRegion>> {
+    let mut lexer = Lexer::new(source, true);
+    lexer.regions = Some(crate::editor::EditorRegions::new(cancelled));
+    let _ = lexer.run();
+    lexer.regions?.finish(source)
+}
+
+pub(crate) fn first_token_kind(source: &str) -> Option<TokenKind> {
+    let mut lexer = Lexer::new(source, true);
+    lexer.first_token_only = true;
+    lexer.run().ok()?.into_iter().next().map(|token| token.kind)
+}
 
 pub fn lex(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
-    Lexer::new(source).run()
+    Lexer::new(source, false).run()
+}
+
+pub(crate) fn lex_for_arguments(source: &str) -> Vec<Token> {
+    let mut lexer = Lexer::new(source, true);
+    match lexer.run() {
+        Ok(tokens) => tokens,
+        Err(_) => lexer.tokens,
+    }
+}
+
+pub(crate) fn lex_editor(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    Lexer::new(source, true).run()
 }
 
 struct Lexer<'a> {
@@ -128,10 +183,14 @@ struct Lexer<'a> {
     column: usize,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
+    unclosed_comment: Option<SourceSpan>,
+    editor: bool,
+    first_token_only: bool,
+    regions: Option<crate::editor::EditorRegions<'a>>,
 }
 
 impl<'a> Lexer<'a> {
-    fn new(source: &'a str) -> Self {
+    fn new(source: &'a str, editor: bool) -> Self {
         Self {
             source,
             offset: usize::from(source.starts_with('\u{feff}')) * '\u{feff}'.len_utf8(),
@@ -139,33 +198,63 @@ impl<'a> Lexer<'a> {
             column: 1,
             tokens: Vec::new(),
             diagnostics: Vec::new(),
+            unclosed_comment: None,
+            editor,
+            first_token_only: false,
+            regions: None,
         }
     }
 
-    fn run(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    fn cancelled(&self) -> bool {
+        self.regions
+            .as_ref()
+            .is_some_and(|regions| regions.cancelled())
+    }
+
+    fn record_region(&mut self, start: usize, literal: bool, closed: bool) {
+        if let Some(regions) = &mut self.regions {
+            regions.record(start, self.offset, literal, closed);
+        }
+    }
+
+    fn run(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         while let Some(character) = self.current() {
+            if self.cancelled() || (self.first_token_only && !self.tokens.is_empty()) {
+                break;
+            }
             if matches!(character, ' ' | '\t') {
                 self.skip_horizontal_whitespace();
                 continue;
             }
-            if matches!(character, '\n' | '\r' | '\u{00a0}') {
+            // Recovery masks use nonbreaking spaces to preserve UTF-8 offsets.
+            if self.editor && character == '\u{00a0}' {
+                self.advance();
+                continue;
+            }
+            if matches!(character, '\n' | '\r') {
                 self.advance();
                 continue;
             }
 
             if self.remaining().starts_with("//") {
+                let start = self.offset;
                 self.advance();
                 self.advance();
-                while self.current().is_some_and(|value| {
-                    value != '\n' && !(value == '\r' && self.peek(1) == Some('\n'))
-                }) {
+                while !self.cancelled()
+                    && self.current().is_some_and(|value| {
+                        value != '\n' && !(value == '\r' && self.peek(1) == Some('\n'))
+                    })
+                {
                     self.advance();
                 }
+                self.record_region(start, false, false);
                 continue;
             }
 
             if self.remaining().starts_with("/*") {
+                let start = self.offset;
                 self.block_comment();
+                self.record_region(start, false, self.unclosed_comment.is_none());
                 continue;
             }
 
@@ -183,7 +272,8 @@ impl<'a> Lexer<'a> {
                 continue;
             }
             if character == '"' || character == '\'' {
-                self.quoted_literal(start, character);
+                let closed = self.quoted_literal(start, character);
+                self.record_region(start.byte_offset, true, closed);
                 continue;
             }
 
@@ -201,9 +291,9 @@ impl<'a> Lexer<'a> {
         });
 
         if self.diagnostics.is_empty() {
-            Ok(self.tokens)
+            Ok(std::mem::take(&mut self.tokens))
         } else {
-            Err(self.diagnostics)
+            Err(std::mem::take(&mut self.diagnostics))
         }
     }
 
@@ -305,7 +395,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn identifier(&mut self, start: SourceLocation) {
-        while self.current().is_some_and(is_identifier_continue) {
+        while self.current().is_some_and(is_identifier_continue) && !self.cancelled() {
             self.advance();
         }
         let span = self.span_from(start);
@@ -378,12 +468,15 @@ impl<'a> Lexer<'a> {
         self.emit(start, kind);
     }
 
-    fn quoted_literal(&mut self, start: SourceLocation, quote: char) {
+    fn quoted_literal(&mut self, start: SourceLocation, quote: char) -> bool {
         self.advance();
         let content_start = self.offset;
         let mut closed = false;
         let mut unsupported_character = false;
         while let Some(character) = self.current() {
+            if self.cancelled() {
+                return false;
+            }
             if character == quote {
                 let content_end = self.offset;
                 self.advance();
@@ -440,12 +533,14 @@ impl<'a> Lexer<'a> {
                 },
             );
         }
+        closed
     }
 
     fn block_comment(&mut self) {
+        let start = self.location();
         self.advance();
         self.advance();
-        while !self.is_at_end() {
+        while !self.is_at_end() && !self.cancelled() {
             if self.remaining().starts_with("*/") {
                 self.advance();
                 self.advance();
@@ -453,6 +548,16 @@ impl<'a> Lexer<'a> {
             }
             self.advance();
         }
+        let span = SourceSpan {
+            start,
+            end: self.location(),
+        };
+        self.unclosed_comment = Some(span);
+        self.diagnostics.push(Diagnostic::new(
+            DiagnosticKind::Lexical,
+            "unterminated block comment",
+            span,
+        ));
     }
 
     fn operator_or_error(&mut self, start: SourceLocation, character: char) {

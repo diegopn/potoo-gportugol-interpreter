@@ -8,30 +8,41 @@ use potoo_gportugol_interpreter::RuntimeIo;
 
 struct ConsoleIo {
     output: io::BufWriter<io::Stdout>,
+    error: Option<io::Error>,
 }
 
 impl ConsoleIo {
     fn new() -> Self {
         Self {
             output: io::BufWriter::new(io::stdout()),
+            error: None,
         }
     }
 
-    fn flush_output(&mut self) {
-        let _ = self.output.flush();
+    fn flush_output(&mut self) -> io::Result<()> {
+        if let Some(error) = self.error.take() {
+            return Err(error);
+        }
+        self.output.flush()
     }
 }
 
 impl RuntimeIo for ConsoleIo {
     fn write(&mut self, text: &str) {
-        let _ = self.output.write_all(text.as_bytes());
+        self.write_bytes(text.as_bytes());
+    }
+
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        if self.error.is_none() {
+            self.error = self.output.write_all(bytes).err();
+        }
     }
 
     fn read_line(
         &mut self,
         prompt: &potoo_gportugol_interpreter::InputPrompt,
     ) -> Result<String, String> {
-        self.flush_output();
+        self.flush_output().map_err(|error| error.to_string())?;
         eprint!("input ({}:{}): ", prompt.source.line, prompt.source.column);
         read_console_line()
     }
@@ -39,14 +50,10 @@ impl RuntimeIo for ConsoleIo {
 
 fn read_console_line() -> Result<String, String> {
     let mut input = String::new();
-    if io::stdin()
+    io::stdin()
         .lock()
         .read_line(&mut input)
-        .map_err(|error| error.to_string())?
-        == 0
-    {
-        return Err("standard input is closed".to_owned());
-    }
+        .map_err(|error| error.to_string())?;
     Ok(input.trim_end_matches(['\r', '\n']).to_owned())
 }
 
@@ -81,9 +88,13 @@ fn main() -> ExitCode {
 
     let mut console = ConsoleIo::new();
     let result = potoo_gportugol_interpreter::execute(&source, &mut console);
-    console.flush_output();
+    if let Err(error) = console.flush_output() {
+        eprintln!("output failed: {error}");
+        return ExitCode::FAILURE;
+    }
     match result {
-        Ok(_) => ExitCode::SUCCESS,
+        Ok(Some(code)) => std::process::exit(code as i32),
+        Ok(None) => ExitCode::SUCCESS,
         Err(diagnostics) => {
             for diagnostic in diagnostics {
                 eprintln!("{diagnostic}");

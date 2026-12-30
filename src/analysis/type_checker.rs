@@ -17,7 +17,6 @@ mod statements;
 struct Signature {
     parameters: Vec<Type>,
     return_type: Option<DataType>,
-    span: SourceSpan,
 }
 
 pub fn check(program: &Program) -> Result<(), Vec<Diagnostic>> {
@@ -64,7 +63,6 @@ impl<'a> Checker<'a> {
                     })
                     .collect(),
                 return_type: function.return_type,
-                span: function.name_span,
             };
             if self.globals.contains_key(&function.name)
                 || is_builtin_function(&function.name)
@@ -140,15 +138,12 @@ impl<'a> Checker<'a> {
 }
 
 fn is_builtin_function(name: &str) -> bool {
-    matches!(
-        name,
-        "leia" | "imprima" | "absoluto" | "arredonda" | "potencia" | "raiz_quadrada"
-    )
+    crate::builtins::Builtin::from_name(name).is_some()
 }
 
 fn is_untyped_leia(expression: &Expr) -> bool {
     matches!(
         &expression.kind,
-        ExprKind::Call { name, args, .. } if name == "leia" && args.is_empty()
+        ExprKind::Call { name, args, .. } if crate::builtins::Builtin::from_name(name) == Some(crate::builtins::Builtin::Read) && args.is_empty()
     )
 }

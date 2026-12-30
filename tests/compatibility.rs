@@ -526,3 +526,17 @@ fn non_bmp_literals_and_characters_are_rejected_like_the_reference_lexer() {
     assert!(execute("algoritmo teste; início imprima(\"😀\"); fim", &mut io).is_err());
     assert!(execute("algoritmo teste; início imprima('😀'); fim", &mut io).is_err());
 }
+
+#[test]
+fn indexed_and_scalar_counters_follow_the_same_negative_step_rule() {
+    let mut io = Io::default();
+    execute(
+        "algoritmo teste; variáveis v: matriz[1] de inteiros; i: inteiro; fim-variáveis\n\
+         início para v[0] de 3 até 1 passo -1 faça imprima(v[0]); fim-para\n\
+         para i de 3 até 1 passo -1 faça imprima(i); fim-para\n\
+         para v[0] de 1 até 3 passo 1 faça imprima(v[0]); fim-para fim",
+        &mut io,
+    )
+    .expect("indexed and scalar counters should use the same rule");
+    assert_eq!(io.output, "3\n2\n1\n3\n2\n1\n1\n2\n3\n");
+}

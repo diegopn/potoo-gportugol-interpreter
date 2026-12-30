@@ -5,9 +5,11 @@ impl<'a> Interpreter<'a> {
         io: &'a mut dyn RuntimeIo,
         options: ExecutionOptions,
         functions: Vec<FunctionDecl>,
+        source_ranges: &'a [SourceRange],
     ) -> Self {
         Self {
             io,
+            source_ranges,
             options,
             steps: 0,
             output_bytes: 0,
@@ -260,7 +262,9 @@ impl<'a> Interpreter<'a> {
         span: SourceSpan,
     ) -> Result<Value, Diagnostic> {
         if data_type == DataType::Real {
-            Ok(Value::Real(value.real().unwrap_or(0.0) + step as f64))
+            Ok(Value::ComputedReal(round_gpt_real(
+                value.real().unwrap_or(0.0) + step as f64,
+            )))
         } else {
             let next = i64::from(
                 (value

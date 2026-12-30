@@ -135,6 +135,18 @@ pub enum ExprKind {
     },
 }
 
+// Traverse flat binary expressions without growing the host stack.
+pub(crate) fn binary_left_spine(
+    mut expression: &Expr,
+) -> (&Expr, Vec<(BinaryOp, &Expr, SourceSpan)>) {
+    let mut operations = Vec::new();
+    while let ExprKind::Binary { left, op, right } = &expression.kind {
+        operations.push((*op, right.as_ref(), expression.span));
+        expression = left;
+    }
+    (expression, operations)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Literal {
     Integer(i64),

@@ -15,7 +15,7 @@ impl RuntimeIo for Io {
 #[test]
 fn integer_operations_keep_gpt_32_bit_results() {
     let mut io = Io::default();
-    execute("algoritmo limites; início imprima(-2147483648 / -1); imprima(-2147483648 % -1); imprima(2147483647 + 1); imprima(-2147483648 - 1); imprima(65536 * 65536); imprima(-(-2147483648)); fim", &mut io).unwrap();
+    execute("algoritmo limites; início imprima(-2147483648 / (-1)); imprima(-2147483648 % (-1)); imprima(2147483647 + 1); imprima(-2147483648 - 1); imprima(65536 * 65536); imprima(-(-2147483648)); fim", &mut io).unwrap();
     assert_eq!(
         io.0,
         "-2147483648\n0\n-2147483648\n2147483647\n0\n-2147483648\n"

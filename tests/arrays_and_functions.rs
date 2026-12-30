@@ -86,7 +86,10 @@ fn rejects_array_element_limit() {
         )
         .expect_err("all array allocations must obey the configured limit");
 
-        assert!(diagnostics[0].message.contains("array element limit"));
+        assert!(
+            diagnostics[0].message.contains("array element limit"),
+            "{diagnostics:?}"
+        );
     }
 }
 
@@ -193,4 +196,22 @@ fn enforces_call_depth_limit() {
     .expect_err("recursive calls must respect the configured maximum");
 
     assert!(diagnostics[0].message.contains("call depth limit"));
+}
+
+#[test]
+fn array_arguments_respect_the_limit_before_each_copy() {
+    let source = "algoritmo teste; variáveis a: matriz[2] de inteiros; fim-variáveis início f(a, a); fim função f(x: matriz[2] de inteiros, y: matriz[2] de inteiros) início fim";
+    let diagnostics = execute_with_options(
+        source,
+        &mut Io::default(),
+        ExecutionOptions {
+            max_array_elements: 5,
+            ..ExecutionOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert!(
+        diagnostics[0].message.contains("array element limit"),
+        "{diagnostics:?}"
+    );
 }

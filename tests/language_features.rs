@@ -169,8 +169,8 @@ fn unary_not_treats_untyped_literals_as_numeric_prefixes() {
 fn unary_minus_and_complement_preserve_logical_and_character_values() {
     let mut io = TestIo::default();
     let source = "algoritmo unary_values; início\n\
-      imprima(-verdadeiro, \"|\", ~falso, \"|\", -verdadeiro = -1, \"|\", ~verdadeiro = -2);\n\
-      imprima(-'A', \"|\", ~'A', \"|\", -'A' = -65, \"|\", ~'A' = -66);\n\
+      imprima(-verdadeiro, \"|\", ~falso, \"|\", -verdadeiro = (-1), \"|\", ~verdadeiro = (-2));\n\
+      imprima(-'A', \"|\", ~'A', \"|\", -'A' = (-65), \"|\", ~'A' = (-66));\n\
     fim";
 
     execute(source, &mut io).expect("unary operations should preserve their source value types");

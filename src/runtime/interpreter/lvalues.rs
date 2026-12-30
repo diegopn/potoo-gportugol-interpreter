@@ -32,6 +32,14 @@ impl<'a> Interpreter<'a> {
     }
 
     pub(super) fn read_lvalue(&mut self, lvalue: &LValue) -> Result<Value, Diagnostic> {
+        self.read_lvalue_reserved(lvalue, false)
+    }
+
+    pub(super) fn read_lvalue_reserved(
+        &mut self,
+        lvalue: &LValue,
+        reserve: bool,
+    ) -> Result<Value, Diagnostic> {
         let Some(dimensions) = self
             .variable(&lvalue.name)
             .map(|variable| variable.dimensions.clone())
@@ -42,6 +50,11 @@ impl<'a> Interpreter<'a> {
             ));
         };
         if lvalue.indexes.is_empty() {
+            if reserve && !dimensions.is_empty() {
+                let count = array_size(&dimensions)
+                    .ok_or_else(|| self.runtime_error("matrix size is too large", lvalue.span))?;
+                self.reserve_elements(count, lvalue.span)?;
+            }
             return Ok(self
                 .variable(&lvalue.name)
                 .expect("variable was found above")
@@ -49,6 +62,11 @@ impl<'a> Interpreter<'a> {
                 .clone());
         }
         let prefix_offset = self.array_offset(lvalue, &dimensions)?;
+        if reserve && lvalue.indexes.len() < dimensions.len() {
+            let count = array_size(&dimensions[lvalue.indexes.len()..])
+                .ok_or_else(|| self.runtime_error("matrix size is too large", lvalue.span))?;
+            self.reserve_elements(count, lvalue.span)?;
+        }
         let variable = self
             .variable(&lvalue.name)
             .expect("variable was found above");

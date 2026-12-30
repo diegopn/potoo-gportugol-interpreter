@@ -16,8 +16,16 @@ impl<'a> Interpreter<'a> {
         if !self.io.is_debugging() && !self.step_next {
             return Ok(());
         }
+        let mut location = statement.span().start;
+        let source_index = self
+            .source_ranges
+            .partition_point(|range| range.start <= location.byte_offset)
+            .saturating_sub(1);
+        if let Some(range) = self.source_ranges.get(source_index) {
+            location.byte_offset = location.byte_offset.saturating_sub(range.start);
+        }
         let event = ExecutionEvent {
-            location: statement.span().start,
+            location,
             variables: self.visible_variables(),
             pause_reason: Some(if self.step_next {
                 PauseReason::Step
@@ -25,12 +33,15 @@ impl<'a> Interpreter<'a> {
                 PauseReason::Debugger
             }),
         };
-        match self.io.on_execution_event(&event).map_err(|message| {
-            self.runtime_error(
-                format!("debugger control failed: {message}"),
-                statement.span(),
-            )
-        })? {
+        match self
+            .io
+            .on_execution_event_with_source(source_index, &event)
+            .map_err(|message| {
+                self.runtime_error(
+                    format!("debugger control failed: {message}"),
+                    statement.span(),
+                )
+            })? {
             ControlAction::Continue => self.step_next = false,
             ControlAction::Step => self.step_next = true,
             ControlAction::Stop => {
@@ -57,7 +68,7 @@ impl<'a> Interpreter<'a> {
             .collect()
     }
 
-    pub(super) fn write(&mut self, text: &str, span: SourceSpan) -> Result<(), Diagnostic> {
+    pub(super) fn write(&mut self, text: &[u8], span: SourceSpan) -> Result<(), Diagnostic> {
         let next_total = self
             .output_bytes
             .checked_add(text.len())
@@ -65,7 +76,7 @@ impl<'a> Interpreter<'a> {
         if next_total > self.options.max_output_bytes {
             return Err(self.runtime_error("output limit exceeded", span));
         }
-        self.io.write(text);
+        self.io.write_bytes(text);
         self.output_bytes = next_total;
         Ok(())
     }

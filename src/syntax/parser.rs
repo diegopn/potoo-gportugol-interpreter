@@ -40,6 +40,7 @@ struct Parser {
     current: usize,
     options: ExecutionOptions,
     nesting: usize,
+    debug_closers: Option<Vec<&'static str>>,
 }
 
 impl Parser {
@@ -49,6 +50,7 @@ impl Parser {
             current: 0,
             options,
             nesting: 0,
+            debug_closers: None,
         }
     }
 
@@ -57,7 +59,7 @@ impl Parser {
         parse: impl FnOnce(&mut Self) -> ParseResult<T>,
     ) -> ParseResult<T> {
         self.nesting += 1;
-        if self.nesting > self.options.max_parse_depth {
+        if self.nesting > self.options.max_parse_depth.clamp(1, 64) {
             self.nesting -= 1;
             return Err(self.error("parser nesting limit exceeded"));
         }
@@ -107,6 +109,23 @@ impl Parser {
         } else {
             false
         }
+    }
+
+    fn expect_debug_close(
+        &mut self,
+        kind: TokenKind,
+        spelling: &'static str,
+        message: &str,
+        allow: bool,
+    ) -> ParseResult<Token> {
+        if allow
+            && self.check(TokenKind::EndOfFile)
+            && let Some(closers) = &mut self.debug_closers
+        {
+            closers.push(spelling);
+            return Ok(self.current().clone());
+        }
+        self.expect(kind, message)
     }
 
     fn expect(&mut self, kind: TokenKind, message: &str) -> ParseResult<Token> {
@@ -204,4 +223,18 @@ fn decode_quoted(text: &str, quote: char) -> String {
         });
     }
     result
+}
+
+pub(crate) fn complete_debug_prefix(source: &str) -> Option<String> {
+    let mut parser = Parser::new(lex(source).ok()?, ExecutionOptions::default());
+    parser.debug_closers = Some(Vec::new());
+    parser.program().ok()?;
+    let closers = parser.debug_closers?;
+    let completed = if closers.is_empty() {
+        source.to_owned()
+    } else {
+        format!("{source}\n{}", closers.join("\n"))
+    };
+    parse(&completed).ok()?;
+    Some(completed)
 }
