@@ -13,13 +13,16 @@ pub struct EditorExpression {
 
 fn integer_range(text: &str) -> Option<std::ops::Range<usize>> {
     use crate::syntax::lexer::TokenKind;
-    crate::syntax::lexer::lex(text).ok()?.into_iter().find_map(|token| {
-        if token.kind != TokenKind::IntegerLiteral {
-            return None;
-        }
-        token.lexeme.parse::<i64>().ok()?;
-        Some(token.span.start.byte_offset..token.span.end.byte_offset)
-    })
+    crate::syntax::lexer::lex(text)
+        .ok()?
+        .into_iter()
+        .find_map(|token| {
+            if token.kind != TokenKind::IntegerLiteral {
+                return None;
+            }
+            token.lexeme.parse::<i64>().ok()?;
+            Some(token.span.start.byte_offset..token.span.end.byte_offset)
+        })
 }
 
 fn text(source: &str, span: SourceSpan) -> Option<String> {

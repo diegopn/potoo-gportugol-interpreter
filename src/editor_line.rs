@@ -57,11 +57,7 @@ pub struct EditorLineAnalysis {
 }
 
 /// Inspects a line of an already parsed program, including nested statements.
-pub fn editor_line(
-    program: &Program,
-    source: &str,
-    line: usize,
-) -> Option<EditorLineAnalysis> {
+pub fn editor_line(program: &Program, source: &str, line: usize) -> Option<EditorLineAnalysis> {
     if program.name_span.start.line == line {
         return Some(empty_analysis(
             line,

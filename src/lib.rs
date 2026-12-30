@@ -5,7 +5,9 @@ pub use constant_indices::{ConstantIndexViolation, constant_index_violations};
 mod constant_conditions;
 pub use constant_conditions::{ConstantCondition, constant_conditions};
 mod editor_line;
-pub use editor_line::{EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line};
+pub use editor_line::{
+    EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line,
+};
 mod editor_tokens;
 pub use editor_tokens::{EditorToken, EditorTokenKind, editor_tokens};
 mod editor_expression;
@@ -83,5 +85,9 @@ pub use editor_identifiers::editor_declared_identifiers;
 
 /// Whether this built-in output command appends a line break.
 pub fn editor_output_line_break(name: &str) -> Option<bool> {
-    matches!(builtins::Builtin::from_name(name), Some(builtins::Builtin::Print)).then_some(true)
+    matches!(
+        builtins::Builtin::from_name(name),
+        Some(builtins::Builtin::Print)
+    )
+    .then_some(true)
 }

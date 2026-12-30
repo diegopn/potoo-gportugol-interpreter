@@ -30,7 +30,10 @@ fn collect(
         let start = character;
         character += source.get(range.clone())?.chars().count();
         byte = range.end;
-        result.push(EditorToken { range: start..character, kind });
+        result.push(EditorToken {
+            range: start..character,
+            kind,
+        });
     }
     (!cancelled()).then_some(result)
 }
@@ -40,14 +43,23 @@ fn collect(
 pub fn editor_tokens(source: &str, cancelled: &dyn Fn() -> bool) -> Option<Vec<EditorToken>> {
     use crate::syntax::lexer::{TokenKind as T, lex_for_highlight};
     let tokens = lex_for_highlight(source, cancelled)?;
-    collect(source, cancelled, tokens.into_iter().filter_map(|token| {
-        let kind = match token.kind {
-            T::IntegerLiteral | T::RealLiteral => EditorTokenKind::Number,
-            T::Identifier => EditorTokenKind::Identifier,
-            T::EndOfFile => return None,
-            _ if crate::LANGUAGE_KEYWORDS.contains(&token.lexeme.as_str()) => EditorTokenKind::Keyword,
-            _ => return None,
-        };
-        Some((token.span.start.byte_offset..token.span.end.byte_offset, kind))
-    }))
+    collect(
+        source,
+        cancelled,
+        tokens.into_iter().filter_map(|token| {
+            let kind = match token.kind {
+                T::IntegerLiteral | T::RealLiteral => EditorTokenKind::Number,
+                T::Identifier => EditorTokenKind::Identifier,
+                T::EndOfFile => return None,
+                _ if crate::LANGUAGE_KEYWORDS.contains(&token.lexeme.as_str()) => {
+                    EditorTokenKind::Keyword
+                }
+                _ => return None,
+            };
+            Some((
+                token.span.start.byte_offset..token.span.end.byte_offset,
+                kind,
+            ))
+        }),
+    )
 }
