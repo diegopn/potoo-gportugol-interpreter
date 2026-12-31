@@ -38,6 +38,13 @@ impl<'a> Interpreter<'a> {
                 let value = self.expression(value, None)?;
                 self.unary(*op, value, expression.span)
             }
+            ExprKind::Binary { op, left, right }
+                if !matches!(left.kind, ExprKind::Binary { .. }) =>
+            {
+                let left = self.expression(left, None)?;
+                let right = self.expression(right, None)?;
+                self.binary(*op, left, right, expression.span)
+            }
             ExprKind::Binary { .. } => {
                 let (first, operations) = crate::ast::binary_left_spine(expression);
                 let mut left_value = self.expression(first, None)?;

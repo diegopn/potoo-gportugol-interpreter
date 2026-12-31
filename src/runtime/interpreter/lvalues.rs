@@ -1,7 +1,10 @@
 use super::*;
 
 impl<'a> Interpreter<'a> {
-    pub(super) fn resolve_lvalue(&mut self, target: &LValue) -> Result<ResolvedLValue, Diagnostic> {
+    pub(super) fn resolve_lvalue<'t>(
+        &mut self,
+        target: &'t LValue,
+    ) -> Result<ResolvedLValue<'t>, Diagnostic> {
         let Some(variable) = self.variable(&target.name) else {
             return Err(self.runtime_error(
                 format!("variable '{}' is not declared", target.name),
@@ -9,6 +12,7 @@ impl<'a> Interpreter<'a> {
             ));
         };
         let (data_type, dimensions) = (variable.data_type, variable.dimensions.clone());
+        let dimensions = dimensions.as_deref().unwrap_or_default();
         let offset = if dimensions.is_empty() {
             if !target.indexes.is_empty() {
                 return Err(self.runtime_error("scalar variable cannot be indexed", target.span));
@@ -21,10 +25,10 @@ impl<'a> Interpreter<'a> {
                     target.span,
                 ));
             }
-            Some(self.array_offset(target, &dimensions)?)
+            Some(self.array_offset(target, dimensions)?)
         };
         Ok(ResolvedLValue {
-            name: target.name.clone(),
+            name: &target.name,
             data_type,
             offset,
             span: target.span,
@@ -49,6 +53,7 @@ impl<'a> Interpreter<'a> {
                 lvalue.name_span,
             ));
         };
+        let dimensions = dimensions.as_deref().unwrap_or_default();
         if lvalue.indexes.is_empty() {
             if reserve && !dimensions.is_empty() {
                 let count = array_size(&dimensions)
@@ -61,7 +66,7 @@ impl<'a> Interpreter<'a> {
                 .value
                 .clone());
         }
-        let prefix_offset = self.array_offset(lvalue, &dimensions)?;
+        let prefix_offset = self.array_offset(lvalue, dimensions)?;
         if reserve && lvalue.indexes.len() < dimensions.len() {
             let count = array_size(&dimensions[lvalue.indexes.len()..])
                 .ok_or_else(|| self.runtime_error("matrix size is too large", lvalue.span))?;

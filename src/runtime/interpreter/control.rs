@@ -62,7 +62,8 @@ impl<'a> Interpreter<'a> {
                     name.name.clone(),
                     Variable {
                         data_type: declaration.data_type,
-                        dimensions: declaration.dimensions.clone(),
+                        dimensions: (!declaration.dimensions.is_empty())
+                            .then(|| Rc::from(declaration.dimensions.as_slice())),
                         value,
                     },
                 );

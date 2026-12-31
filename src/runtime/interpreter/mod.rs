@@ -107,12 +107,12 @@ fn execute_program<'a>(
 #[derive(Clone)]
 struct Variable {
     data_type: DataType,
-    dimensions: Vec<usize>,
+    dimensions: Option<Rc<[usize]>>,
     value: Value,
 }
 
-struct ResolvedLValue {
-    name: String,
+struct ResolvedLValue<'a> {
+    name: &'a str,
     data_type: DataType,
     offset: Option<usize>,
     span: SourceSpan,

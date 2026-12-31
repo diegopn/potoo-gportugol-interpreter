@@ -45,25 +45,30 @@ pub fn editor_declared_identifiers(source: &str) -> Vec<String> {
     let Some(program) = completion_program(source) else {
         return Vec::new();
     };
-    let mut names = Vec::new();
+    let globals = program.globals.iter().flat_map(|declaration| {
+        declaration
+            .names
+            .iter()
+            .map(|identifier| identifier.name.as_str())
+    });
+    let functions = program.functions.iter().flat_map(|function| {
+        std::iter::once(function.name.as_str()).chain(
+            function
+                .parameters
+                .iter()
+                .chain(&function.locals)
+                .flat_map(|declaration| {
+                    declaration
+                        .names
+                        .iter()
+                        .map(|identifier| identifier.name.as_str())
+                }),
+        )
+    });
     let mut seen = std::collections::HashSet::new();
-    let mut add = |name: &str| {
-        if seen.insert(name.to_owned()) {
-            names.push(name.to_owned());
-        }
-    };
-    for declaration in &program.globals {
-        for identifier in &declaration.names {
-            add(&identifier.name);
-        }
-    }
-    for function in &program.functions {
-        add(&function.name);
-        for declaration in function.parameters.iter().chain(&function.locals) {
-            for identifier in &declaration.names {
-                add(&identifier.name);
-            }
-        }
-    }
-    names
+    globals
+        .chain(functions)
+        .filter(|name| seen.insert(*name))
+        .map(str::to_owned)
+        .collect()
 }

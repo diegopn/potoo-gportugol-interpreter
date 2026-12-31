@@ -215,3 +215,11 @@ fn array_arguments_respect_the_limit_before_each_copy() {
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn repeated_indexed_assignments_keep_the_resolved_variable() {
+    let mut io = Io::default();
+    let source = "algoritmo teste; variáveis vetor_com_nome_longo: matriz[2] de inteiros; contador_com_nome_longo: inteiro; fim-variáveis início contador_com_nome_longo := 0; enquanto contador_com_nome_longo < 3 faça vetor_com_nome_longo[1] := vetor_com_nome_longo[1] + 2; contador_com_nome_longo := contador_com_nome_longo + 1; fim-enquanto imprima(vetor_com_nome_longo[1]); fim";
+    execute(source, &mut io).unwrap();
+    assert_eq!(io.output, "6\n");
+}
