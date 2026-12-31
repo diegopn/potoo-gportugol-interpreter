@@ -64,13 +64,12 @@ impl<'a> Interpreter<'a> {
                 span,
             ));
         }
-        let mut values = args
-            .iter()
-            .map(|argument| {
-                self.expression(argument, Some(DataType::Real))?
-                    .convert(DataType::Real, argument.span)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut values = args.iter().map(|argument| {
+            self.expression(argument, Some(DataType::Real))?
+                .convert(DataType::Real, argument.span)
+        });
+        let first = values.next().expect("numeric functions have arguments")?;
+        let second = values.next().transpose()?;
         if builtin == Builtin::Round {
             let value = self.return_value.clone().map_or_else(
                 || Value::zero(DataType::Real),
@@ -79,12 +78,13 @@ impl<'a> Interpreter<'a> {
             self.return_value = Some(value.clone());
             return Ok(value);
         }
-        let first = values.remove(0).real().unwrap_or_default();
+        let first = first.real().unwrap_or_default();
         let result = match builtin {
             Builtin::Absolute if first >= 0.0 => first,
             Builtin::Absolute => round_gpt_real(first.abs()),
             Builtin::Power => {
-                let exponent = values[0].real().unwrap_or_default();
+                let second = second.as_ref().expect("power has two arguments");
+                let exponent = second.real().unwrap_or_default();
                 if exponent == 0.0 {
                     1.0
                 } else if exponent == 1.0 {
@@ -95,7 +95,7 @@ impl<'a> Interpreter<'a> {
                     }
                     round_gpt_real(1.0 / first)
                 } else {
-                    let count = values[0].integer().unwrap_or_default() as i32;
+                    let count = second.integer().unwrap_or_default() as i32;
                     let mut result = 1.0;
                     for _ in 0..count {
                         self.tick(span)?;
@@ -205,7 +205,8 @@ impl<'a> Interpreter<'a> {
                     name.name.clone(),
                     Variable {
                         data_type: declaration.data_type,
-                        dimensions: declaration.dimensions.clone(),
+                        dimensions: (!declaration.dimensions.is_empty())
+                            .then(|| Rc::from(declaration.dimensions.as_slice())),
                         value,
                     },
                 );
@@ -221,7 +222,8 @@ impl<'a> Interpreter<'a> {
                         name.name.clone(),
                         Variable {
                             data_type: declaration.data_type,
-                            dimensions: declaration.dimensions.clone(),
+                            dimensions: (!declaration.dimensions.is_empty())
+                                .then(|| Rc::from(declaration.dimensions.as_slice())),
                             value,
                         },
                     );

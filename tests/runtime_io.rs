@@ -173,3 +173,14 @@ fn text_only_hosts_escape_non_utf8_character_bytes() {
     .expect("text host should receive escaped bytes");
     assert_eq!(io.output, "-61|\\xc3\n");
 }
+
+#[test]
+fn evaluates_simple_and_chained_binary_expressions_in_order() {
+    let mut io = Io::default();
+    execute(
+        "algoritmo teste; início imprima(10 - 3 - 2, \"|\", 10 - (3 - 2)); fim",
+        &mut io,
+    )
+    .unwrap();
+    assert_eq!(io.output, "5|9\n");
+}
